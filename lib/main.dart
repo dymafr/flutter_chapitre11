@@ -1,45 +1,48 @@
 import 'package:flutter/material.dart';
+
+import 'data/data.dart' as data;
 import 'models/city_model.dart';
 import 'models/trip_model.dart';
+import 'views/404/not_found.dart';
 import 'views/city/city_view.dart';
 import 'views/home/home_view.dart';
-import 'views/404/not_found.dart';
 import 'views/trips/trips_view.dart';
-import './data/data.dart' as data;
 
-void main() => runApp(DymaTrip());
+void main() => runApp(const DymaTrip());
+
+List<Trip> createSampleTrips(DateTime reference) {
+  return <Trip>[
+    Trip(
+      city: 'Paris',
+      activities: <String>[],
+      date: reference.add(const Duration(days: 1)),
+    ),
+    Trip(
+      city: 'Lyon',
+      activities: <String>[],
+      date: reference.add(const Duration(days: 2)),
+    ),
+    Trip(
+      city: 'Nice',
+      activities: <String>[],
+      date: reference.subtract(const Duration(days: 1)),
+    ),
+  ];
+}
 
 class DymaTrip extends StatefulWidget {
-  final List<City> cities = data.cities;
-
-  DymaTrip({super.key});
+  const DymaTrip({super.key});
 
   @override
   State<DymaTrip> createState() => _DymaTripState();
 }
 
 class _DymaTripState extends State<DymaTrip> {
-  List<Trip> trips = [
-    Trip(
-      activities: [],
-      city: 'Paris',
-      date: DateTime.now().add(const Duration(days: 1)),
-    ),
-    Trip(
-      activities: [],
-      city: 'Lyon',
-      date: DateTime.now().add(const Duration(days: 2)),
-    ),
-    Trip(
-      activities: [],
-      city: 'Nice',
-      date: DateTime.now().subtract(const Duration(days: 1)),
-    ),
-  ];
+  final List<Trip> trips = createSampleTrips(DateTime.now());
 
   void addTrip(Trip trip) {
     setState(() {
-      trips.add((trip));
+      trips.add(trip);
     });
   }
 
@@ -47,34 +50,40 @@ class _DymaTripState extends State<DymaTrip> {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      routes: {
-        HomeView.routeName: (context) => HomeView(cities: widget.cities),
+      routes: <String, WidgetBuilder>{
+        HomeView.routeName: (BuildContext context) {
+          return HomeView(cities: data.cities);
+        },
       },
-      // ignore: missing_return
-      onGenerateRoute: (settings) {
-        switch (settings.name) {
-          case CityView.routeName:
-            {
-              return MaterialPageRoute(
-                builder: (context) {
-                  final City city = settings.arguments as City;
-                  return CityView(city: city, addTrip: addTrip);
-                },
-              );
-            }
-          case TripsView.routeName:
-            {
-              return MaterialPageRoute(
-                builder: (context) {
-                  return TripsView(trips: trips);
-                },
-              );
-            }
+      onGenerateRoute: (RouteSettings settings) {
+        if (settings.name == TripsView.routeName) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (BuildContext context) => TripsView(trips: trips),
+          );
         }
-        return null;
+        if (settings.name != CityView.routeName) return null;
+
+        final Object? arguments = settings.arguments;
+        if (arguments is! City) {
+          throw ArgumentError.value(
+            arguments,
+            'settings.arguments',
+            'Un objet City est requis pour /city.',
+          );
+        }
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (BuildContext context) {
+            return CityView(city: arguments, addTrip: addTrip);
+          },
+        );
       },
-      onUnknownRoute: (settings) {
-        return MaterialPageRoute(builder: (context) => const NotFound());
+      onUnknownRoute: (RouteSettings settings) {
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (BuildContext context) => const NotFound(),
+        );
       },
     );
   }

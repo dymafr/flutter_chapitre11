@@ -1,14 +1,15 @@
 class Activity {
-  String name;
-  String image;
-  String? id;
-  String city;
-  double price;
+  const Activity({
+    required this.name,
+    required this.city,
+    required this.image,
+    required this.price,
+    this.id,
+  });
 
-  Activity(
-      {required this.name,
-        required this.city,
-        required this.id,
-        required this.image,
-        required this.price});
+  final String name;
+  final String image;
+  final String? id;
+  final String city;
+  final double price;
 }

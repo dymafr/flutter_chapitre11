@@ -3,9 +3,5 @@ class Trip {
   List<String> activities;
   DateTime? date;
 
-  Trip({
-    required this.city,
-    required this.activities,
-    this.date,
-  });
+  Trip({required this.city, required this.activities, this.date});
 }

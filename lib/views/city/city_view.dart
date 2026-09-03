@@ -1,23 +1,61 @@
 import 'package:flutter/material.dart';
+
+import '../../models/activity_model.dart';
 import '../../models/city_model.dart';
+import '../../models/trip_model.dart';
 import '../../widgets/dyma_drawer.dart';
 import '../home/home_view.dart';
-import 'widgets/trip_activity_list.dart';
+import '../trips/trips_view.dart';
+import 'toggle_activity.dart';
 import 'widgets/activity_list.dart';
+import 'widgets/responsive_travel_layout.dart';
+import 'widgets/trip_activity_list.dart';
 import 'widgets/trip_overview.dart';
-import '../../models/activity_model.dart';
-import '../../models/trip_model.dart';
+
+enum SaveDecision { save }
+
+Future<SaveDecision?> askToSave(BuildContext context) {
+  final ColorScheme colors = Theme.of(context).colorScheme;
+
+  return showDialog<SaveDecision>(
+    context: context,
+    builder: (BuildContext dialogContext) {
+      return SimpleDialog(
+        title: const Text('Voulez-vous sauvegarder ?'),
+        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+        contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: colors.outline),
+        ),
+        children: <Widget>[
+          SimpleDialogOption(
+            onPressed: () {
+              Navigator.pop(dialogContext, SaveDecision.save);
+            },
+            child: const Text('Sauvegarder'),
+          ),
+          SimpleDialogOption(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+            },
+            child: const Text('Annuler'),
+          ),
+        ],
+      );
+    },
+  );
+}
 
 class CityView extends StatefulWidget {
+  const CityView({required this.city, required this.addTrip, super.key});
+
   static const String routeName = '/city';
+
   final City city;
-  final Function addTrip;
+  final ValueChanged<Trip> addTrip;
 
-  List<Activity> get activities {
-    return city.activities;
-  }
-
-  const CityView({super.key, required this.city, required this.addTrip});
+  List<Activity> get activities => city.activities;
 
   @override
   State<CityView> createState() => _CityViewState();
@@ -25,56 +63,65 @@ class CityView extends StatefulWidget {
 
 class _CityViewState extends State<CityView> {
   late Trip mytrip;
-  late int index;
-
-  List<Activity> get tripActivities {
-    return widget.activities
-        .where((activity) => mytrip.activities.contains(activity.id))
-        .toList();
-  }
-
-  double get amount {
-    return mytrip.activities.fold(0.0, (acc, cur) {
-      final activity = widget.activities.firstWhere(
-        (activity) => activity.id == cur,
-      );
-      return acc + activity.price;
-    });
-  }
+  late int _selectedIndex;
 
   @override
   void initState() {
     super.initState();
-    mytrip = Trip(activities: [], city: 'Paris', date: null);
-    index = 0;
+    mytrip = Trip(activities: <String>[], city: widget.city.name, date: null);
+    _selectedIndex = 0;
   }
 
-  void setDate() {
-    showDatePicker(
+  void _selectDestination(int index) {
+    setState(() {
+      _selectedIndex = index;
+    });
+  }
+
+  List<Activity> get tripActivities {
+    return widget.activities.where((activity) {
+      final String? activityId = activity.id;
+      return activityId != null && mytrip.activities.contains(activityId);
+    }).toList();
+  }
+
+  double get amount {
+    return tripActivities.fold<double>(
+      0.0,
+      (double total, Activity activity) => total + activity.price,
+    );
+  }
+
+  Future<void> setDate() async {
+    final DateTime today = DateUtils.dateOnly(DateTime.now());
+    final DateTime lastDate = DateTime(today.year + 2, 12, 31);
+    final DateTime? currentTripDate = mytrip.date;
+    final DateTime? normalizedTripDate = currentTripDate == null
+        ? null
+        : DateUtils.dateOnly(currentTripDate);
+    final DateTime initialDate =
+        normalizedTripDate == null ||
+            normalizedTripDate.isBefore(today) ||
+            normalizedTripDate.isAfter(lastDate)
+        ? today
+        : normalizedTripDate;
+
+    final DateTime? selectedDate = await showDatePicker(
       context: context,
-      firstDate: DateTime.now(),
-      initialDate: DateTime.now().add(const Duration(days: 1)),
-      lastDate: DateTime(2030),
-    ).then((newDate) {
-      if (newDate != null) {
-        setState(() {
-          mytrip.date = newDate;
-        });
-      }
+      initialDate: initialDate,
+      firstDate: today,
+      lastDate: lastDate,
+    );
+    if (!mounted || selectedDate == null) return;
+
+    setState(() {
+      mytrip.date = selectedDate;
     });
   }
 
-  void switchIndex(newIndex) {
+  void toggleActivity(String activityId) {
     setState(() {
-      index = newIndex;
-    });
-  }
-
-  void toggleActivity(String id) {
-    setState(() {
-      mytrip.activities.contains(id)
-          ? mytrip.activities.remove(id)
-          : mytrip.activities.add(id);
+      toggleActivityId(mytrip.activities, activityId);
     });
   }
 
@@ -84,87 +131,62 @@ class _CityViewState extends State<CityView> {
     });
   }
 
-  void saveTrip() async {
-    final result = await showDialog(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Voulez-vous sauvegarder ?'),
-        contentPadding: const EdgeInsets.all(20),
-        children: <Widget>[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: <Widget>[
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).primaryColor,
-                ),
-                onPressed: () {
-                  Navigator.pop(context, 'save');
-                },
-                child: const Text(
-                  'Sauvegarder',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
-              const SizedBox(width: 20),
-              ElevatedButton(
-                child: const Text('Annuler'),
-                onPressed: () {
-                  Navigator.pop(context, 'cancel');
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-    if (result == 'save') {
-      widget.addTrip(mytrip);
-      if (mounted) Navigator.pushNamed(context, HomeView.routeName);
-    }
+  Future<void> saveTrip() async {
+    final SaveDecision? decision = await askToSave(context);
+    if (!mounted || decision != SaveDecision.save) return;
+
+    widget.addTrip(mytrip);
+    Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Organisation du voyage')),
-      drawer: const DymaDrawer(),
-      body: Column(
-        children: <Widget>[
-          TripOverview(
-            mytrip: mytrip,
-            setDate: setDate,
-            cityName: widget.city.name,
-            amount: amount,
-          ),
-          Expanded(
-            child: index == 0
-                ? ActivityList(
-                    activities: widget.activities,
-                    selectedActivities: mytrip.activities,
-                    toggleActivity: toggleActivity,
-                  )
-                : TripActivityList(
-                    activities: tripActivities,
-                    deleteTripActivity: deleteTripActivity,
-                  ),
-          ),
-        ],
+      appBar: AppBar(
+        title: const Text('Organisation du voyage'),
+        actions: const <Widget>[Icon(Icons.more_vert)],
+      ),
+      drawer: DymaDrawer(
+        onHomeSelected: () {
+          Navigator.popUntil(context, ModalRoute.withName(HomeView.routeName));
+        },
+        onTripsSelected: () {
+          Navigator.pushNamed<void>(context, TripsView.routeName);
+        },
+      ),
+      body: ResponsiveTravelLayout(
+        summary: TripOverview(
+          cityName: widget.city.name,
+          mytrip: mytrip,
+          amount: amount,
+          setDate: setDate,
+        ),
+        activities: _selectedIndex == 0
+            ? ActivityList(
+                activities: widget.activities,
+                selectedActivityIds: mytrip.activities,
+                onToggle: toggleActivity,
+              )
+            : TripActivityList(
+                activities: tripActivities,
+                onDelete: deleteTripActivity,
+              ),
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: saveTrip,
         child: const Icon(Icons.forward),
       ),
       bottomNavigationBar: BottomNavigationBar(
-        currentIndex: index,
-        items: const [
+        currentIndex: _selectedIndex,
+        onTap: _selectDestination,
+        selectedItemColor: Theme.of(context).colorScheme.primary,
+        items: const <BottomNavigationBarItem>[
           BottomNavigationBarItem(icon: Icon(Icons.map), label: 'Découverte'),
           BottomNavigationBarItem(
             icon: Icon(Icons.stars),
             label: 'Mes activités',
           ),
         ],
-        onTap: switchIndex,
       ),
     );
   }

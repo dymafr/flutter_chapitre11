@@ -1,9 +1,13 @@
 import 'activity_model.dart';
 
 class City {
-  String image;
-  String name;
-  List<Activity> activities;
+  City({
+    required this.name,
+    required this.image,
+    required List<Activity> activities,
+  }) : activities = List<Activity>.unmodifiable(activities);
 
-  City({required this.image, required this.name, required this.activities});
+  final String name;
+  final String image;
+  final List<Activity> activities;
 }
